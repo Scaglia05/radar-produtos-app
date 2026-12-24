@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-BzrJAxVEYxvhPKA8zwrvfipgEaTbvqoYjjVl7TFVg1k='; style-src 'sha256-l95ovOh8j+lNRJYT0a1VLa9TuJU+QeBWX0cKFSblVMs=' 'unsafe-hashes' 'sha256-+naa4DVyLB6dFJG6pe9ePhWQvc+IemcuXsxc1C9yQdg=' 'sha256-oJJaKPCjNH03t5E0AX2r5Wz1sontZpvKyfyFqStOGFo='; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<script src="motor.js"></script>
+<script src="adaptador.js"></script>
+<script src="pwa.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculadora de viabilidade</title>
+<!-- Ícone vazio: evita o 404 de /favicon.ico no console -->
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #0c1220; --painel: #141c2f; --borda: #2a3654; --texto: #e8edf8; --suave: #aab6d3;
+    --foco: #7cc4ff; --verde: #0f6b3a; --amarelo: #f2c230; --vermelho: #a3201f;
+    --acento: #4fb3ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--texto);
+         font: 16px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; }
+  /* Foco sempre visível para quem navega por teclado */
+  :focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+  header { position: relative; overflow: hidden; border-bottom: 1px solid var(--borda); }
+  #rede { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  header .t { position: relative; padding: 20px 16px; max-width: 1100px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 1.4rem; }
+  header p { margin: 4px 0 0; color: var(--suave); }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  /* flex-wrap: cinco abas não cabem em 375 px numa linha só */
+  [role=tablist] { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  [role=tab] { background: var(--painel); color: var(--texto); border: 1px solid var(--borda);
+               padding: 10px 14px; border-radius: 8px; font: inherit; cursor: pointer; min-height: 44px; }
+  [role=tab][aria-selected=true] { border-color: var(--acento); background: #1b2a4a; font-weight: 600; }
+  .grade { display: grid; gap: 16px; grid-template-columns: 1fr; }
+  /* Sem isto a tabela larga do modo comparar estica a coluna além da tela em 320 px */
+  .grade > * { min-width: 0; }
+  @media (min-width: 860px) { .grade { grid-template-columns: 340px 1fr; align-items: start; } }
+  .cartao { background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; padding: 16px; }
+  .campo { margin-bottom: 14px; }
+  label { display: block; font-weight: 600; margin-bottom: 4px; }
+  input, select { width: 100%; min-height: 44px; padding: 8px 10px; font: inherit; color: var(--texto);
+                  background: #0c1426; border: 1px solid var(--borda); border-radius: 6px; }
+  input[aria-invalid=true] { border-color: #ff8a80; }
+  .ajuda { color: var(--suave); font-size: .85rem; }
+  .erro, .erro-tx { color: #ffb4ab; font-size: .9rem; margin-top: 4px; min-height: 0; }
+  .check { display: flex; gap: 8px; align-items: center; }
+  .check input { width: 22px; min-height: 22px; }
+  .check label { margin: 0; font-weight: 400; }
+  button.acao { width: 100%; min-height: 46px; border: 0; border-radius: 8px; background: var(--acento);
+                color: #04101f; font: inherit; font-weight: 700; cursor: pointer; }
+  button.acao:disabled { opacity: .6; cursor: progress; }
+  /* Faixa do semáforo: cor + ícone + texto, nunca só a cor */
+  .faixa { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 10px;
+           font-size: 1.5rem; font-weight: 800; transition: background-color .4s, color .4s; }
+  .faixa svg { width: 40px; height: 40px; flex: none; }
+  .faixa.verde { background: var(--verde); color: #fff; }
+  .faixa.amarelo { background: var(--amarelo); color: #1c1500; }
+  .faixa.vermelho { background: var(--vermelho); color: #fff; }
+  .faixa.neutro { background: #1b2540; color: var(--suave); }
+  .nums { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 14px 0; }
+  .num { background: #0f1830; border: 1px solid var(--borda); border-radius: 8px; padding: 10px; }
+  .num span { display: block; color: var(--suave); font-size: .85rem; }
+  .num strong { font-size: 1.2rem; }
+  .tabela-rolagem { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 8px; border-bottom: 1px solid var(--borda); text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  caption { text-align: left; font-weight: 700; padding: 6px 0; }
+  tr.dominante td { background: #3a2a10; font-weight: 700; }
+  tr.melhor td { background: #12325a; }
+  .selo { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 99px;
+          font-size: .85rem; font-weight: 700; }
+  /* SVG sem width/height colapsa a 0 dentro do inline-flex; o tamanho vale para todo selo, não só nas tabelas */
+  .selo svg { width: 14px; height: 14px; flex: none; }
+  .selo.verde { background: var(--verde); color: #fff; }
+  .selo.amarelo { background: var(--amarelo); color: #1c1500; }
+  .selo.vermelho { background: var(--vermelho); color: #fff; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+  .resumo { margin: 12px 0 0; }
+  .estado { color: var(--suave); padding: 12px 0; }
+  .ocupado { animation: pulso 1s ease-in-out infinite; }
+  @keyframes pulso { 50% { opacity: .55; } }
+  .oculto { display: none !important; }
+  /* Premissas do cálculo ficam visíveis junto do veredito, não só em "Ver detalhes" */
+  .avisos { margin: 12px 0 0; padding: 10px 12px 10px 28px; border: 1px solid var(--amarelo);
+            border-radius: 8px; background: #1f1c10; color: var(--texto); font-size: .92rem; }
+  .avisos li + li { margin-top: 4px; }
+  .velho { padding: 8px 10px; margin: 0 0 10px; border-radius: 8px; border: 1px dashed var(--amarelo);
+           color: var(--amarelo); font-weight: 600; }
+  .velho:empty { display: none; }
+  #res.desatualizado { opacity: .5; }
+  .regra { color: var(--suave); font-size: .85rem; margin: 2px 0 0; }
+  tr.destaque td { background: #12325a; }
+  fieldset.extra { border: 1px solid var(--borda); border-radius: 8px; padding: 10px 12px; margin: 0 0 14px; }
+  fieldset.extra legend { padding: 0 6px; font-weight: 600; }
+  h2 { font-size: 1.1rem; margin: 18px 0 6px; }
+  [hidden] { display: none !important; }
+
+  /* ---- Abas de dados: descoberta, ranking e notícias */
+  .limite { margin: 0 0 6px; padding: 10px 12px; border-left: 4px solid var(--acento);
+            background: #0f1830; border-radius: 0 8px 8px 0; font-weight: 600; }
+  .ctl { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 12px 0; }
+  .ctl .campo { margin: 0; flex: 1 1 180px; max-width: 420px; }
+  .ctl button.acao { width: auto; padding: 0 22px; flex: 0 0 auto; }
+  .msg { margin: 10px 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--borda); background: #0f1830; }
+  .msg.falha { border-color: #ff8a80; color: #ffd5d0; }
+  .msg.carga { display: flex; gap: 10px; align-items: center; color: var(--suave); }
+  /* Três nós que pulsam em sequência enquanto a consulta roda */
+  .nos { display: inline-flex; gap: 5px; }
+  .nos i { width: 8px; height: 8px; border-radius: 50%; background: var(--acento); animation: pulso 1s ease-in-out infinite; }
+  .nos i:nth-child(2) { animation-delay: .15s; } .nos i:nth-child(3) { animation-delay: .3s; }
+  .dados th, .dados td { text-align: left; vertical-align: top; }
+  .dados td.n, .dados th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .dados td.desc { min-width: 220px; max-width: 380px; overflow-wrap: anywhere; }
+  .dados .est { display: block; font-size: .75rem; color: var(--suave); }
+  .dados .est.ok { color: #8fe0b0; }
+  /* Estado sem dado/desligado: borda tracejada além do texto, para não depender de cor */
+  .dados .est.alerta { color: var(--amarelo); border: 1px dashed var(--amarelo); border-radius: 6px; padding: 1px 5px; display: inline-block; }
+  .dados tr.eliminado td { opacity: .7; }
+  /* Sem isto o selo quebra em várias linhas e vira um círculo dentro da célula */
+  .dados .selo { white-space: nowrap; }
+  .dados details p { min-width: 260px; max-width: 520px; margin: 6px 0; font-size: .85rem; color: var(--suave); }
+  .barra { display: block; height: 4px; width: 64px; margin-top: 4px; background: #24304f; border-radius: 2px; overflow: hidden; }
+  .barra i { display: block; height: 100%; width: 0; background: var(--acento); transition: width .6s ease-out; }
+  .noticias { list-style: none; margin: 8px 0 0; padding: 0; }
+  .noticias li { padding: 10px 0; border-bottom: 1px solid var(--borda); overflow-wrap: anywhere; }
+  .noticias a { color: var(--foco); font-weight: 600; }
+  .noticias .meta { display: block; color: var(--suave); font-size: .85rem; margin-top: 2px; }
+  .nota { color: var(--suave); font-size: .85rem; margin: 6px 0; }
+  .avisos strong { color: var(--amarelo); }
+  /* ---- Só no app instalado: aviso das taxas, "Minhas taxas", créditos e nova versão */
+  .atualizacao { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; border-color: var(--acento); }
+  button.sec { min-height: 44px; padding: 0 16px; font: inherit; cursor: pointer; border-radius: 8px;
+               background: transparent; color: var(--texto); border: 1px solid var(--acento); }
+  #taxas { margin-bottom: 16px; }
+  /* padding em vez de line-height: o texto quebra em 375 px sem abrir um vão entre as linhas */
+  #taxas summary { margin: 0; min-height: 44px; padding: 10px 0; }
+  #taxas summary .nota { font-weight: 400; margin-left: 8px; }
+  .taxas-grade { display: grid; gap: 0 16px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .acoes { display: flex; flex-wrap: wrap; gap: 10px; }
+  .acoes button.acao { width: auto; padding: 0 22px; }
+  /* Um nó por taxa: acende quando o campo tem valor válido */
+  .trilha { display: flex; gap: 18px; align-items: center; margin: 4px 0 12px; }
+  .trilha i { position: relative; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--suave);
+              transition: background-color .3s, box-shadow .3s, border-color .3s; }
+  .trilha i + i::before { content: ""; position: absolute; right: calc(100% + 2px); top: 3px; width: 18px; height: 2px;
+                          background: var(--borda); transition: background-color .3s; }
+  .trilha i.on { background: var(--acento); border-color: var(--acento); box-shadow: 0 0 8px var(--acento); }
+  .trilha i.on::before { background: var(--acento); }
+  .pede { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+  footer { max-width: 1100px; margin: 0 auto; padding: 0 16px 24px; color: var(--suave); font-size: .85rem; }
+  footer ul { margin: 4px 0; padding-left: 18px; overflow-wrap: anywhere; }
+  footer a, #aviso-app a { color: var(--foco); }
+  @media (prefers-reduced-motion: reduce) {
+    .faixa { transition: none; } .ocupado { animation: none; }
+    .nos i { animation: none; } .barra i { transition: none; }
+    .trilha i, .trilha i + i::before { transition: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <canvas id="rede" aria-hidden="true"></canvas>
+  <div class="t">
+    <h1>Calculadora de viabilidade</h1>
+    <p>Informe custo, preço e canal para saber se o produto compensa.</p>
+  </div>
+</header>
+
+<main>
+  <div id="atualizacao" class="msg atualizacao" role="status" hidden>
+    <span>Há uma versão nova do app.</span>
+    <button type="button" class="sec" id="b-atualizar">Atualizar agora</button>
+  </div>
+  <p id="aviso-app" class="limite" hidden>Estimativas; confira a tabela do canal. <span id="data-coleta"></span> <a href="#info-app">Fontes e créditos</a></p>
+  <div role="tablist" aria-label="Modo">
+    <button role="tab" id="tab-calc" aria-selected="true" aria-controls="painel-res" tabindex="0">Calcular canal</button>
+    <button role="tab" id="tab-comp" aria-selected="false" aria-controls="painel-res" tabindex="-1">Comparar canais</button>
+    <button role="tab" id="tab-desc" aria-selected="false" aria-controls="painel-desc" tabindex="-1">Descoberta</button>
+    <button role="tab" id="tab-rank" aria-selected="false" aria-controls="painel-rank" tabindex="-1">Ranking</button>
+    <button role="tab" id="tab-not" aria-selected="false" aria-controls="painel-not" tabindex="-1">Notícias</button>
+  </div>
+
+  <div id="vista-calc">
+  <details id="taxas" class="cartao" hidden>
+    <summary>Minhas taxas <span id="taxas-estado" class="nota"></span></summary>
+    <p class="nota">Ficam salvas só neste aparelho e não são enviadas a lugar nenhum. Use 0 no que não se aplica.</p>
+    <div class="trilha" id="trilha" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <p class="nota" id="taxas-progresso"></p>
+    <form id="f-taxas" novalidate aria-label="Minhas taxas">
+      <div class="taxas-grade">
+          <div class="campo"><label for="tx-custo_fixo_pct">Custo fixo (%)</label>
+            <input id="tx-custo_fixo_pct" inputmode="decimal" autocomplete="off" aria-describedby="a-tx-custo_fixo_pct e-tx-custo_fixo_pct">
+            <div class="ajuda" id="a-tx-custo_fixo_pct">Sobre o preço de balcão.</div>
+            <div class="erro-tx" id="e-tx-custo_fixo_pct"></div></div>
+          <div class="campo"><label for="tx-simples_pct">Simples Nacional (%)</label>
+            <input id="tx-simples_pct" inputmode="decimal" autocomplete="off" aria-describedby="a-tx-simples_pct e-tx-simples_pct">
+            <div class="ajuda" id="a-tx-simples_pct">Alíquota sobre o preço de venda.</div>
+            <div class="erro-tx" id="e-tx-simples_pct"></div></div>
+          <div class="campo"><label for="tx-comissao_pct">Comissão do vendedor (%)</label>
+            <input id="tx-comissao_pct" inputmode="decimal" autocomplete="off" aria-describedby="a-tx-comissao_pct e-tx-comissao_pct">
+            <div class="ajuda" id="a-tx-comissao_pct">Só entra no cálculo quando marcada.</div>
+            <div class="erro-tx" id="e-tx-comissao_pct"></div></div>
+          <div class="campo"><label for="tx-encargos_comissao_pct">Encargos sobre a comissão (%)</label>
+            <input id="tx-encargos_comissao_pct" inputmode="decimal" autocomplete="off" aria-describedby="a-tx-encargos_comissao_pct e-tx-encargos_comissao_pct">
+            <div class="ajuda" id="a-tx-encargos_comissao_pct">Percentual aplicado em cima da comissão.</div>
+            <div class="erro-tx" id="e-tx-encargos_comissao_pct"></div></div>
+          <div class="campo"><label for="tx-margem_referencia">Margem de referência (%)</label>
+            <input id="tx-margem_referencia" inputmode="decimal" autocomplete="off" aria-describedby="a-tx-margem_referencia e-tx-margem_referencia">
+            <div class="ajuda" id="a-tx-margem_referencia">Usada para calcular o custo fixo em R$ quando ele não é informado.</div>
+            <div class="erro-tx" id="e-tx-margem_referencia"></div></div>
+          <div class="campo"><label for="tx-margem_alvo_padrao">Margem-alvo padrão (%)</label>
+            <input id="tx-margem_alvo_padrao" inputmode="decimal" autocomplete="off" aria-describedby="a-tx-margem_alvo_padrao e-tx-margem_alvo_padrao">
+            <div class="ajuda" id="a-tx-margem_alvo_padrao">Meta que preenche o campo do formulário.</div>
+            <div class="erro-tx" id="e-tx-margem_alvo_padrao"></div></div>
+      </div>
+      <div class="acoes">
+        <button class="acao" type="submit">Salvar taxas</button>
+        <button class="sec" type="button" id="b-apagar">Apagar taxas</button>
+      </div>
+    </form>
+    <p class="nota" id="taxas-msg" role="status"></p>
+  </details>
+  <div class="grade">
+    <form id="form" class="cartao" novalidate aria-label="Dados do produto">
+      <div class="campo"><label for="custo">Custo do produto (R$)</label>
+        <input id="custo" name="custo" inputmode="decimal" autocomplete="off" aria-describedby="e-custo" required>
+        <div class="erro" id="e-custo"></div></div>
+      <div class="campo"><label for="preco_venda">Preço de venda (R$)</label>
+        <input id="preco_venda" name="preco_venda" inputmode="decimal" autocomplete="off" aria-describedby="e-preco_venda" required>
+        <div class="erro" id="e-preco_venda"></div></div>
+      <div class="campo" id="campo-canal"><label for="canal" id="rot-canal">Canal</label>
+        <select id="canal" name="canal" aria-describedby="e-canal"><option value="">Carregando canais...</option></select>
+        <div class="erro" id="e-canal"></div></div>
+      <div class="campo oculto" id="campo-parcelas"><label for="parcelas">Parcelas</label>
+        <input id="parcelas" name="parcelas" type="number" min="1" max="18" step="1" value="1" aria-describedby="e-parcelas">
+        <div class="ajuda" id="ajuda-parcelas"></div>
+        <div class="erro" id="e-parcelas"></div></div>
+      <div class="campo"><label for="frete">Frete pago pelo vendedor (R$)</label>
+        <input id="frete" name="frete" inputmode="decimal" value="0" autocomplete="off" aria-describedby="e-frete">
+        <div class="erro" id="e-frete"></div></div>
+      <div class="campo"><label for="margem_alvo">Margem-alvo (%)</label>
+        <input id="margem_alvo" name="margem_alvo" inputmode="decimal" autocomplete="off" aria-describedby="a-margem_alvo e-margem_alvo">
+        <div class="ajuda" id="a-margem_alvo">Define só a meta (resultado e preço desejados); não muda o resultado do preço informado.</div>
+        <div class="erro" id="e-margem_alvo"></div></div>
+      <fieldset class="extra"><legend>Premissas opcionais</legend>
+        <div class="campo"><label for="custo_fixo_r">Custo fixo (R$)</label>
+          <input id="custo_fixo_r" name="custo_fixo_r" inputmode="decimal" autocomplete="off" aria-describedby="a-custo_fixo_r e-custo_fixo_r">
+          <div class="ajuda" id="a-custo_fixo_r">Vazio: calculado na margem de referência.</div>
+          <div class="erro" id="e-custo_fixo_r"></div></div>
+        <div class="campo"><label for="devolucao_pct">Devolução (% do preço)</label>
+          <input id="devolucao_pct" name="devolucao_pct" inputmode="decimal" autocomplete="off" aria-describedby="a-devolucao_pct e-devolucao_pct">
+          <div class="ajuda" id="a-devolucao_pct">Vazio: padrão do servidor.</div>
+          <div class="erro" id="e-devolucao_pct"></div></div>
+        <div class="campo check" style="margin-bottom:0"><input type="checkbox" id="comissao" aria-describedby="a-comissao"><label for="comissao">Incluir comissão do vendedor</label></div>
+        <div class="ajuda" id="a-comissao">Percentual sobre o preço de venda, mais encargos. Desligada por padrão.</div>
+      </fieldset>
+      <button class="acao" type="submit" id="btn">Calcular</button>
+    </form>
+
+    <section id="painel-res" class="cartao" role="tabpanel" aria-labelledby="tab-calc">
+      <h2 id="titulo-res" style="margin-top:0">Resultado</h2>
+      <!-- Fora da região viva de propósito: um único anúncio por mudança -->
+      <p id="velho" class="velho" role="status"></p>
+      <!-- aria-live: leitores de tela anunciam cada novo resultado -->
+      <div id="res" aria-live="polite" aria-atomic="true"><p class="estado">Preencha custo e preço para ver o resultado.</p></div>
+    </section>
+  </div>
+  </div>
+
+  <!-- Descoberta: famílias de NCM ordenadas pelo score; só leitura do banco -->
+  <section id="painel-desc" class="cartao" role="tabpanel" aria-labelledby="tab-desc" hidden>
+    <h2 style="margin-top:0">Descoberta</h2>
+    <p class="limite">Famílias para investigar, não produtos aprovados; não diz se compensa.</p>
+    <p class="nota" id="lim-desc"></p>
+    <form id="f-desc" class="ctl" novalidate>
+      <div class="campo"><label for="d-top">Quantidade de famílias (1 a 200)</label>
+        <input id="d-top" type="number" min="1" max="200" step="1" value="50" inputmode="numeric" aria-describedby="e-d-top">
+        <div class="erro" id="e-d-top"></div></div>
+      <button class="acao" type="submit">Atualizar</button>
+    </form>
+    <div id="st-desc" role="status" aria-live="polite"></div>
+    <div id="cont-desc"></div>
+  </section>
+
+  <!-- Ranking: candidatos do CSV com custo e preço, score e semáforo da calculadora -->
+  <section id="painel-rank" class="cartao" role="tabpanel" aria-labelledby="tab-rank" hidden>
+    <h2 style="margin-top:0">Ranking de candidatos</h2>
+    <p class="nota" id="lim-rank"></p>
+    <div class="ctl"><button class="acao" type="button" id="b-rank">Atualizar</button></div>
+    <div id="st-rank" role="status" aria-live="polite"></div>
+    <div id="cont-rank"></div>
+  </section>
+
+  <!-- Notícias: só o que já foi coletado no banco; nada é consultado ao abrir -->
+  <section id="painel-not" class="cartao" role="tabpanel" aria-labelledby="tab-not" hidden>
+    <h2 style="margin-top:0">Notícias</h2>
+    <p class="nota" id="nota-fontes">Fontes consultadas: Agência Brasil, MDIC e Receita Federal (RSS) e busca do Google Notícias por termo. Redes sociais (Instagram, Facebook, TikTok, Kwai) e Huawei não entram nesta versão.</p>
+    <form id="f-not" class="ctl" novalidate>
+      <div class="campo"><label for="n-q">Buscar no título</label>
+        <input id="n-q" type="search" maxlength="100" autocomplete="off" aria-describedby="a-n-q"></div>
+      <div class="campo"><label for="n-fonte">Fonte ou termo</label>
+        <select id="n-fonte"><option value="">Todas as fontes</option></select></div>
+      <button class="acao" type="submit">Atualizar</button>
+    </form>
+    <div class="ajuda" id="a-n-q">A busca vale para o título, com até 100 caracteres.</div>
+    <div id="st-not" role="status" aria-live="polite"></div>
+    <div id="cont-not"></div>
+  </section>
+</main>
+
+<footer id="info-app" hidden>
+  <p>Fontes e créditos dos dados:</p>
+  <ul id="creditos"></ul>
+</footer>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  // No app publicado quem responde é o próprio aparelho (adaptador.js); na versão local, o servidor.
+  const local = window.RadarLocal || null;
+  const pedir = (url, opcoes) => (local ? local.pedir(url, opcoes) : fetch(url, opcoes));
+  // A tela é a mesma nos dois modos: mudam só os textos que citam servidor, comandos ou fontes.
+  const conforme = (naLocal, noApp) => (local ? noApp : naLocal);
+  const ROT = { verde: "Compensa", amarelo: "Abaixo da meta", vermelho: "Não compensa" };
+  // Ícones distintos por forma (check, alerta, X) para não depender da cor
+  const ICO = {
+    verde: "M5 13l4 4L19 7",
+    amarelo: "M12 4v10M12 18v2",
+    vermelho: "M6 6l12 12M18 6L6 18",
+  };
+  const NS = "http://www.w3.org/2000/svg";
+  let modo = "calc", canais = [], seq = 0, timer = null, ctrl = null;
+
+  const brl = (v) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+  const pct = (v) => new Intl.NumberFormat("pt-BR", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+
+  // Elemento com texto sempre via textContent: nada vindo da API entra como HTML
+  function el(tag, props = {}, ...filhos) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "class") e.className = v; else if (k === "text") e.textContent = v; else e.setAttribute(k, v);
+    }
+    for (const f of filhos) e.append(f);
+    return e;
+  }
+  function icone(cor) {
+    const s = document.createElementNS(NS, "svg");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", ICO[cor]); p.setAttribute("fill", "none"); p.setAttribute("stroke", "currentColor");
+    p.setAttribute("stroke-width", "3"); p.setAttribute("stroke-linecap", "round"); p.setAttribute("stroke-linejoin", "round");
+    s.append(p); return s;
+  }
+  function selo(cor) { return el("span", { class: "selo " + cor }, icone(cor).cloneNode(true), ROT[cor] || cor); }
+
+  // Aceita vírgula decimal e ponto de milhar; devolve NaN para vazio ou texto inválido.
+  // "1.234" é milhar (1234) porque a loja digita em pt-BR; "11.74" continua decimal.
+  function num(v) {
+    let t = String(v).trim();
+    if (t === "") return NaN;
+    if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+    else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+    // Number() aceita "0x10", "1e3" e "Infinity": só dígitos, sinal e um separador decimal passam
+    if (!/^-?\d+(\.\d+)?$/.test(t)) return NaN;
+    return Number(t);
+  }
+  // Fração da API (0.25) -> texto do campo em % ("25"), com vírgula. Seis casas, as mesmas que
+  // validarTaxas guarda (8 na fração): com menos, salvar de novo mudaria a taxa da pessoa.
+  const fracaoParaCampo = (f) => String(Number((f * 100).toFixed(6))).replace(".", ",");
+  const ORDEM = ["custo", "preco_venda", "canal", "parcelas", "frete", "margem_alvo", "custo_fixo_r", "devolucao_pct"];
+  const ORIGEM_FIXO = { informado: "informado", referencia: "margem de referência" };
+  let padroes = null, temResultado = false;
+
+  function limparErros() {
+    document.querySelectorAll(".erro").forEach((e) => (e.textContent = ""));
+    document.querySelectorAll("[aria-invalid]").forEach((e) => e.removeAttribute("aria-invalid"));
+  }
+  function erroCampo(campo, msg) {
+    const e = $("e-" + campo), i = $(campo);
+    if (e) e.textContent = msg;
+    if (i) i.setAttribute("aria-invalid", "true");
+  }
+
+  function canalAtual() { return canais.find((c) => c.canal === $("canal").value); }
+
+  function atualizarParcelas() {
+    const c = canalAtual();
+    // Em "comparar", parcelas vale para todos os canais; no cálculo, só se o canal parcela
+    const mostrar = modo === "comp" || (c && c.parcelado);
+    $("campo-parcelas").classList.toggle("oculto", !mostrar);
+    const max = modo === "comp" ? 18 : (c ? c.max_parcelas : 1);
+    $("parcelas").max = String(max);
+    $("ajuda-parcelas").textContent = modo === "comp" ? "Canais sem essa parcela são listados como ignorados."
+      : "De 1 a " + max + " parcelas neste canal.";
+    if (!mostrar) $("parcelas").value = "1";
+    else if (Number($("parcelas").value) > max) $("parcelas").value = String(max);
+  }
+
+  // Lê e valida o formulário. `manual` = clique em Calcular/Enter: aponta cada campo vazio.
+  // Digitando (manual=false) campo obrigatório vazio não gera erro ruidoso, mas também não calcula.
+  // Devolve { b } pronto para enviar, ou { invalido: true, primeiro } com o 1º campo a focar.
+  function ler(manual) {
+    limparErros();
+    const falhas = [];
+    const falha = (campo, msg) => { erroCampo(campo, msg); falhas.push(campo); };
+    const vazio = (id) => $(id).value.trim() === "";
+    let silencioso = false; // há campo obrigatório vazio e não estamos em envio manual
+
+    const obrig = (id, rotulo) => {
+      if (vazio(id)) { if (manual) falha(id, "Informe " + rotulo + "."); else silencioso = true; return NaN; }
+      const v = num($(id).value);
+      if (isNaN(v)) { falha(id, "Use só números (ex.: 12,50)."); return NaN; }
+      if (v <= 0) { falha(id, "Deve ser maior que zero."); return NaN; }
+      return v;
+    };
+    const custo = obrig("custo", "o custo do produto");
+    const preco = obrig("preco_venda", "o preço de venda");
+
+    // Frete: vazio conta como 0 (é o padrão da API), mas texto inválido ou negativo não passa
+    let frete = 0;
+    if (!vazio("frete")) {
+      frete = num($("frete").value);
+      if (isNaN(frete) || frete < 0) { falha("frete", "Informe um valor em R$ (0 se não houver frete)."); frete = NaN; }
+    }
+    // Opcionais em %: vazio = padrão do servidor (campo omitido do corpo)
+    const opcional = (id, rotulo, divisor) => {
+      if (vazio(id)) return undefined;
+      const v = num($(id).value);
+      if (isNaN(v) || v < 0) { falha(id, "Informe " + rotulo + " (0 ou mais)."); return NaN; }
+      return v / divisor;
+    };
+    const margem = opcional("margem_alvo", "a margem em %", 100);
+    const fixo = opcional("custo_fixo_r", "o custo fixo em R$", 1);
+    const devol = opcional("devolucao_pct", "a devolução em %", 100);
+
+    // Parcelas: nunca corrigir em silêncio ("0" virar 1 esconde o erro do usuário)
+    let parcelas = 1;
+    if (!$("campo-parcelas").classList.contains("oculto")) {
+      const max = Number($("parcelas").max) || 18, t = $("parcelas").value.trim();
+      parcelas = Number(t);
+      if (t === "" || !Number.isInteger(parcelas) || parcelas < 1 || parcelas > max) {
+        falha("parcelas", "Informe um número inteiro de 1 a " + max + ".");
+      }
+    }
+    if (modo === "calc" && !$("canal").value) falha("canal", "Escolha um canal.");
+
+    if (falhas.length || silencioso) {
+      falhas.sort((a, c) => ORDEM.indexOf(a) - ORDEM.indexOf(c));
+      return { invalido: true, primeiro: falhas[0] };
+    }
+    const b = { custo, preco_venda: preco, frete, parcelas, comissao: $("comissao").checked };
+    if (margem !== undefined) b.margem_alvo = margem;
+    if (fixo !== undefined) b.custo_fixo_r = fixo;
+    if (devol !== undefined) b.devolucao_pct = devol;
+    if (modo === "calc") b.canal = $("canal").value;
+    return { b };
+  }
+
+  // Resultado antigo continua na tela, mas marcado: não pode parecer válido para a entrada atual
+  function marcarVelho(sim) {
+    $("res").classList.toggle("desatualizado", sim && temResultado);
+    $("velho").textContent = sim && temResultado
+      ? "Resultado desatualizado: corrija os campos indicados para calcular de novo." : "";
+  }
+  function mostrar(no, comResultado) {
+    $("res").replaceChildren(no);
+    temResultado = comResultado; marcarVelho(false);
+  }
+  function pararOcupado() { $("btn").disabled = false; $("res").classList.remove("ocupado"); }
+
+  async function chamar(manual = false) {
+    if (semTaxas()) { pedirTaxas(manual); return; }
+    const { b, invalido, primeiro } = ler(manual);
+    if (invalido) {
+      // Cancela chamada em voo: a resposta dela não pode sobrescrever o aviso
+      seq++; if (ctrl) ctrl.abort();
+      pararOcupado(); marcarVelho(true);
+      if (manual && primeiro) $(primeiro).focus();
+      return;
+    }
+    const minha = ++seq;
+    if (ctrl) ctrl.abort(); // descarta resposta antiga se o usuário continuar digitando
+    ctrl = new AbortController();
+    $("btn").disabled = true; $("res").classList.add("ocupado");
+    try {
+      const r = await pedir(modo === "calc" ? "/calcular" : "/comparar", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b), signal: ctrl.signal });
+      const j = await r.json().catch(() => ({}));
+      if (minha !== seq) return;
+      if (r.status === 422) { mostrarErros(j, manual); return; }
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      if (modo === "calc") { pulso(j.semaforo); mostrarCalc(j); } else mostrarComp(j);
+    } catch (e) {
+      if (e.name === "AbortError" || minha !== seq) return;
+      mostrar(el("p", { class: "erro", text: conforme("Não foi possível calcular agora. Verifique a conexão com o servidor e tente de novo.",
+        "Não foi possível calcular agora. Recarregue o app e tente de novo.") }), false);
+    } finally {
+      if (minha === seq) pararOcupado();
+    }
+  }
+
+  function mostrarErros(j, manual) {
+    const det = j.detalhes || [];
+    let semCampo = !det.length;
+    const campos = [];
+    for (const d of det) {
+      // Campo da API pode ser "canal" etc.; se não houver controle, vai para a área de resultado
+      if ($("e-" + d.campo)) { erroCampo(d.campo, d.mensagem); campos.push(d.campo); } else semCampo = true;
+    }
+    // Sem role=alert: #res já é região viva e anunciaria duas vezes
+    mostrar(el("p", { class: "erro",
+      text: semCampo ? (j.erro || "Entrada inválida.") + " " + det.map((d) => d.mensagem).join(" ")
+                     : "Corrija os campos indicados." }), false);
+    rede.cor = "neutro";
+    campos.sort((a, c) => ORDEM.indexOf(a) - ORDEM.indexOf(c));
+    if (manual && campos[0]) $(campos[0]).focus();
+  }
+
+  // Premissas do cálculo: lista visível, não escondida em "Ver detalhes"
+  function listaAvisos(j) {
+    if (!j.avisos || !j.avisos.length) return null;
+    const ul = el("ul", { class: "avisos", "aria-label": "Premissas do cálculo" });
+    for (const a of j.avisos) ul.append(el("li", { text: a }));
+    return ul;
+  }
+
+  function faixa(cor) {
+    return el("div", { class: "faixa " + cor }, icone(cor), el("span", { text: ROT[cor] || cor }));
+  }
+  function num$(rotulo, valor) { return el("div", { class: "num" }, el("span", { text: rotulo }), el("strong", { text: valor })); }
+
+  function mostrarCalc(j) {
+    const frag = document.createDocumentFragment();
+    frag.append(faixa(j.semaforo));
+    frag.append(el("p", { class: "ajuda", text: j.nome_canal + " a " + brl(j.preco_venda) + (j.parcelas ? " em " + j.parcelas + "x" : "") }));
+    const av = listaAvisos(j);
+    if (av) frag.append(av);
+    frag.append(blocoNums(j));
+    if (j.semaforo === "verde") frag.append(...blocoVerde(j));
+
+    const tb = el("tbody");
+    for (const [k, l] of Object.entries(j.dre)) {
+      const dom = k === j.linha_dominante.linha;
+      const tr = el("tr", dom ? { class: "dominante" } : {},
+        el("td", { text: l.rotulo + (dom ? " (maior custo além do produto)" : "") }),
+        el("td", { text: brl(l.valor) }), el("td", { text: pct(l.pct_preco) }));
+      tb.append(tr);
+    }
+    frag.append(el("div", { class: "tabela-rolagem" }, el("table", {},
+      el("caption", { text: "DRE por unidade" }),
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: "Linha" }), el("th", { scope: "col", text: "Valor" }), el("th", { scope: "col", text: "% do preço" }))),
+      tb)));
+
+    // A explicação da API é longa: o resumo (a conclusão) fica no topo e o texto todo em "Ver detalhes"
+    const partes = j.explicacao.split(/(?<=\.)\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ]{3,})/);
+    // As premissas já aparecem na lista visível acima: não repetir no resumo
+    const resumo = (partes.length > 1 ? partes[partes.length - 1] : j.explicacao).split(" Premissas:")[0];
+    frag.append(el("p", { class: "resumo", text: resumo }));
+    frag.append(el("details", {}, el("summary", { text: "Ver detalhes" }), el("p", { text: j.explicacao })));
+    mostrar(frag, true);
+  }
+
+  // Números principais; o custo fixo mostra de onde veio (informado ou margem de referência)
+  function blocoNums(j) {
+    return el("div", { class: "nums" },
+      num$("Resultado", brl(j.resultado_r)), num$("Resultado sobre o preço", pct(j.resultado_pct)),
+      num$("Preço de empate", brl(j.preco_empate)), num$("Preço para a meta", brl(j.preco_meta)),
+      num$("Meta em R$", brl(j.meta_r)),
+      num$("Custo fixo (" + (ORIGEM_FIXO[j.custo_fixo_origem] || j.custo_fixo_origem) + ")", brl(j.custo_fixo_r)));
+  }
+  // Só no verde: folgas e o canal sugerido, com a regra de escolha escrita ao lado
+  function blocoVerde(j) {
+    const saida = [];
+    if (j.folga_preco != null && j.folga_frete != null) {
+      saida.push(el("div", { class: "nums" },
+        num$("Folga para desconto", brl(j.folga_preco)), num$("Folga para frete grátis", brl(j.folga_frete))));
+    }
+    if (j.melhor_canal) {
+      saida.push(el("p", { class: "resumo", text: "Onde mais vender neste preço: " + j.melhor_canal.nome
+        + ", resultado de " + brl(j.melhor_canal.resultado_r) + " (preço de meta lá: " + brl(j.melhor_canal.preco_meta) + ")." }),
+        el("p", { class: "regra", text: "Regra: " + j.melhor_canal.regra + "." }));
+    }
+    return saida;
+  }
+
+  // Comparar: a faixa grande segue o canal escolhido pelo usuário. Sem escolha, usar o
+  // melhor canal por resultado em R$ ao mesmo preço mostraria sempre o Balcão (sem taxa),
+  // que não é uma opção de marketplace.
+  function mostrarComp(j) {
+    const frag = document.createDocumentFragment();
+    if (!j.canais.length) {
+      frag.append(el("p", { class: "estado", text: "Nenhum canal aceita esse número de parcelas." }));
+    } else {
+      const escolhido = $("canal").value;
+      const foco = j.canais.find((c) => c.canal === escolhido);
+      if (foco) {
+        pulso(foco.semaforo);
+        frag.append(faixa(foco.semaforo),
+          el("p", { class: "ajuda", text: foco.nome_canal + " a " + brl(foco.preco_venda) + (foco.parcelas ? " em " + foco.parcelas + "x" : "") }));
+        const av = listaAvisos(foco);
+        if (av) frag.append(av);
+        frag.append(blocoNums(foco), ...(foco.semaforo === "verde" ? blocoVerde(foco) : []));
+      } else {
+        pulso("neutro");
+        const nome = (canais.find((c) => c.canal === escolhido) || {}).nome || "O canal escolhido";
+        frag.append(el("p", { class: "estado", text: nome + " não aceita este número de parcelas; veja os demais na tabela." }));
+      }
+      const tb = el("tbody");
+      for (const c of j.canais) {
+        const m = c.canal === escolhido;
+        tb.append(el("tr", m ? { class: "destaque" } : {},
+          el("td", { text: c.nome_canal + (m ? " (escolhido)" : "") }),
+          el("td", { text: brl(c.resultado_r) }), el("td", { text: pct(c.resultado_pct) }),
+          el("td", { text: brl(c.preco_empate) }), el("td", { text: brl(c.preco_meta) }),
+          el("td", {}, selo(c.semaforo))));
+      }
+      frag.append(el("div", { class: "tabela-rolagem" }, el("table", {},
+        el("caption", { text: "Canais ordenados por resultado" }),
+        el("thead", {}, el("tr", {}, ...["Canal", "Resultado", "% do preço", "Empate", "Para a meta", "Situação"].map((t) => el("th", { scope: "col", text: t })))),
+        tb)));
+    }
+    if (j.ignorados && j.ignorados.length) {
+      const ul = el("ul");
+      for (const i of j.ignorados) ul.append(el("li", { text: ((canais.find((c) => c.canal === i.canal) || {}).nome || i.canal) + ": " + i.motivo }));
+      frag.append(el("h2", { text: "Canais ignorados" }), ul);
+    }
+    mostrar(frag, true);
+  }
+
+  function agendar() { clearTimeout(timer); timer = setTimeout(() => chamar(false), 400); }
+
+  function trocarModo(m) {
+    if (m === modo) return;
+    modo = m;
+    // Em comparar o canal não filtra nada: só define qual canal ganha a faixa grande e o destaque na tabela
+    $("rot-canal").textContent = m === "calc" ? "Canal" : "Canal em destaque";
+    $("btn").textContent = m === "calc" ? "Calcular" : "Comparar";
+    $("painel-res").setAttribute("aria-labelledby", m === "calc" ? "tab-calc" : "tab-comp");
+    // Resultado do outro modo não vale aqui: volta ao estado vazio antes de recalcular
+    mostrar(el("p", { class: "estado", text: "Preencha custo e preço para ver o resultado." }), false);
+    atualizarParcelas(); chamar();
+  }
+
+  // ---- Fundo: rede de nós; a cor acompanha o semáforo e a energia sobe a cada cálculo
+  const rede = { cor: "neutro", energia: 0 };
+  const CORES = { neutro: "124,196,255", verde: "80,220,140", amarelo: "242,194,48", vermelho: "255,110,100" };
+  function pulso(cor) { rede.cor = cor || "neutro"; rede.energia = 1; }
+  (function iniciarRede() {
+    const cv = $("rede"), ctx = cv.getContext("2d");
+    const reduzido = matchMedia("(prefers-reduced-motion: reduce)");
+    let nos = [], w = 0, h = 0;
+    function ajustar() {
+      const d = devicePixelRatio || 1, r = cv.getBoundingClientRect();
+      w = r.width; h = r.height; cv.width = w * d; cv.height = h * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+      const n = Math.max(12, Math.min(40, Math.round(w / 28)));
+      nos = Array.from({ length: n }, () => ({ x: Math.random() * w, y: Math.random() * h,
+        vx: (Math.random() - .5) * .3, vy: (Math.random() - .5) * .3 }));
+    }
+    function quadro() {
+      ctx.clearRect(0, 0, w, h);
+      const c = CORES[rede.cor], e = rede.energia;
+      for (const n of nos) {
+        if (!reduzido.matches) { n.x += n.vx * (1 + 3 * e); n.y += n.vy * (1 + 3 * e);
+          if (n.x < 0 || n.x > w) n.vx *= -1; if (n.y < 0 || n.y > h) n.vy *= -1; }
+      }
+      for (let i = 0; i < nos.length; i++) for (let k = i + 1; k < nos.length; k++) {
+        const dx = nos[i].x - nos[k].x, dy = nos[i].y - nos[k].y, d = Math.hypot(dx, dy);
+        if (d < 110) { ctx.strokeStyle = `rgba(${c},${(1 - d / 110) * (.25 + .4 * e)})`; ctx.beginPath();
+          ctx.moveTo(nos[i].x, nos[i].y); ctx.lineTo(nos[k].x, nos[k].y); ctx.stroke(); }
+      }
+      ctx.fillStyle = `rgba(${c},${.5 + .4 * e})`;
+      for (const n of nos) { ctx.beginPath(); ctx.arc(n.x, n.y, 2, 0, 6.3); ctx.fill(); }
+      rede.energia = Math.max(0, e - .01);
+      if (!reduzido.matches) requestAnimationFrame(quadro);
+    }
+    ajustar(); quadro();
+    addEventListener("resize", () => { ajustar(); if (reduzido.matches) quadro(); });
+    reduzido.addEventListener("change", quadro);
+  })();
+
+  // ---- Abas de dados (Descoberta, Ranking, Notícias): só leitura, carregadas a cada abertura.
+  // Todo texto vindo da API entra por el()/textContent; nenhum dado externo vira HTML.
+  // O ranking depende de custos e preços que não são publicados: no app a aba não existe.
+  const VISTAS = ["calc", "comp", "desc", "rank", "not"].filter((k) => !local || k !== "rank");
+  let vista = "calc";
+  const inteiro = (v) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 }).format(v);
+  // Duas casas: a API já arredonda o score em 2 e a tela mostra esse valor sem novo arredondamento.
+  // A CLI formata em 1 casa o valor que já veio arredondado em 2 (arredonda duas vezes: 65,85 sai 65,8);
+  // por isso tela e CLI podem diferir na última casa, e a tela fica com o valor que a API entrega.
+  const dec2 = (v) => new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+
+  // Uma consulta em voo por aba: abrir de novo ou filtrar cancela a anterior, e resposta
+  // obsoleta nunca sobrescreve a tela. Devolve { j } | { erro } | null (descartada).
+  const carga = { desc: { seq: 0, ctrl: null }, rank: { seq: 0, ctrl: null }, not: { seq: 0, ctrl: null } };
+  function msgHttp(status, j) {
+    const t = j && typeof j.erro === "string" ? j.erro : "";
+    const det = j && Array.isArray(j.detalhes) ? j.detalhes.map((d) => d && d.mensagem).filter((m) => typeof m === "string").join(" ") : "";
+    if (status === 422) return "Pedido inválido. " + (t + " " + det).trim();
+    if (local) return t || "Não foi possível ler os dados do app.";
+    if (status === 500) return "Erro no servidor" + (t ? ": " + t : " (sem detalhe). Veja o registro do servidor.");
+    return "O servidor respondeu com erro " + status + (t ? ": " + t : ".");
+  }
+  async function buscar(chave, url) {
+    const c = carga[chave];
+    if (c.ctrl) c.ctrl.abort();
+    c.ctrl = new AbortController();
+    const minha = ++c.seq;
+    try {
+      const r = await pedir(url, { signal: c.ctrl.signal });
+      const j = await r.json().catch(() => null);
+      if (minha !== c.seq) return null;
+      if (!r.ok) return { erro: msgHttp(r.status, j) };
+      if (!j || typeof j !== "object") return { erro: conforme("Resposta inesperada do servidor.", "Dados do app em formato inesperado.") };
+      return { j };
+    } catch (e) {
+      if (e.name === "AbortError" || minha !== c.seq) return null;
+      return { erro: conforme("Sem conexão com o servidor. Verifique se ele está no ar e tente de novo.",
+        "Não foi possível ler os dados do app. Verifique a conexão e tente de novo.") };
+    }
+  }
+  function carregando(chave, texto) {
+    $("st-" + chave).replaceChildren(el("p", { class: "msg carga" }, el("span", { class: "nos", "aria-hidden": "true" }, el("i"), el("i"), el("i")), texto));
+    $("cont-" + chave).replaceChildren();
+  }
+  function falha(chave, texto) {
+    $("st-" + chave).replaceChildren(el("p", { class: "msg falha", text: texto }));
+    $("cont-" + chave).replaceChildren();
+  }
+  function status(chave, texto) { $("st-" + chave).replaceChildren(el("p", { class: "msg", text: texto })); }
+
+  // Avisos globais da API em destaque, com o texto original
+  function blocoAvisos(lista, rotulo) {
+    if (!Array.isArray(lista) || !lista.length) return null;
+    const ul = el("ul", { class: "avisos", "aria-label": rotulo });
+    for (const a of lista) ul.append(el("li", {}, el("strong", { text: "Aviso: " }), String(a)));
+    return ul;
+  }
+  // Estado do indicador em texto (ok, sem dado, não informado, desligado), nunca só cor
+  function celulaInd(c) {
+    const td = el("td", { class: "n" });
+    if (!c) { td.append(el("span", { class: "est alerta", text: "sem indicador" })); return td; }
+    const estado = c.desligado ? "desligado" : String(c.status || "sem dado");
+    if (typeof c.valor === "number") td.append(el("strong", { text: inteiro(c.valor) }));
+    td.append(el("span", { class: "est " + (c.status === "ok" && !c.desligado ? "ok" : "alerta"), text: estado }));
+    if (c.peso_usado === 0 && !c.desligado && c.peso_configurado === 0) td.append(el("span", { class: "est", text: "peso 0" }));
+    return td;
+  }
+  function celulaScore(score) {
+    const td = el("td", { class: "n" });
+    if (typeof score !== "number") { td.append(el("span", { class: "est alerta", text: "sem score" })); return td; }
+    const i = el("i");
+    td.append(el("strong", { text: dec2(score) }), el("span", { class: "barra", "aria-hidden": "true" }, i));
+    // Largura entra no quadro seguinte para a barra crescer até o valor
+    requestAnimationFrame(() => requestAnimationFrame(() => { i.style.width = Math.max(0, Math.min(100, score)) + "%"; }));
+    return td;
+  }
+  const dadosTxt = (it) => it.indicadores_com_dado + "/" + it.indicadores_aplicaveis + (it.cobertura_parcial ? " (parcial)" : "");
+  function celulaExpl(txt) {
+    return el("td", {}, el("details", {}, el("summary", { text: "Ver" }), el("p", { text: String(txt || "Sem explicação.") })));
+  }
+  function tabela(legenda, cabecalhos, linhas) {
+    return el("div", { class: "tabela-rolagem" }, el("table", { class: "dados" },
+      el("caption", { text: legenda }),
+      el("thead", {}, el("tr", {}, ...cabecalhos.map(([t, n]) => el("th", { scope: "col", class: n ? "n" : "", text: t })))),
+      el("tbody", {}, ...linhas)));
+  }
+
+  async function carregarDesc() {
+    const bruto = $("d-top").value.trim(), top = Number(bruto);
+    $("e-d-top").textContent = ""; $("d-top").removeAttribute("aria-invalid");
+    if (bruto === "" || !Number.isInteger(top) || top < 1 || top > 200) {
+      $("e-d-top").textContent = "Informe um número inteiro de 1 a 200.";
+      $("d-top").setAttribute("aria-invalid", "true"); return;
+    }
+    carregando("desc", "Carregando famílias...");
+    const r = await buscar("desc", "/descoberta?top=" + top);
+    if (!r) return;
+    if (r.erro) { falha("desc", r.erro); return; }
+    const j = r.j, fam = Array.isArray(j.familias) ? j.familias : [];
+    mostrarMeta();
+    $("lim-desc").textContent = typeof j.limitacao === "string" ? j.limitacao : "";
+    status("desc", "Mês de referência (âncora): " + (j.ancora || "indisponível") + ". Mostrando " + fam.length + " de " + (j.total ?? 0) + " famílias.");
+    const frag = document.createDocumentFragment();
+    const av = blocoAvisos(j.avisos, "Avisos da descoberta");
+    if (av) frag.append(av);
+    if (!fam.length) {
+      frag.append(el("p", { class: "estado", text: conforme("Nenhuma família para mostrar. Rode a coleta da descoberta (python -m radar.descoberta) e atualize.",
+        "Nenhuma família publicada por enquanto. Volte mais tarde.") }));
+    } else {
+      const linhas = fam.map((f) => {
+        const c = f.componentes || {};
+        return el("tr", {},
+          el("td", { class: "n", text: String(f.posicao) }), el("td", { text: String(f.codigo) }),
+          el("td", { class: "desc", text: String(f.descricao || "") }),
+          celulaScore(f.score), el("td", { class: "n", text: dadosTxt(f) }),
+          celulaInd(c.tamanho), celulaInd(c.crescimento), celulaInd(c.valor_unitario), celulaInd(c.tendencia),
+          celulaExpl(f.explicacao));
+      });
+      frag.append(tabela("Famílias por score (notas de 0 a 100)",
+        [["#", 1], ["Posição NCM"], ["Descrição"], ["Score", 1], ["Dados", 1], ["Tamanho", 1], ["Crescimento", 1], ["Valor unitário", 1], ["Tendência", 1], ["Explicação"]], linhas));
+    }
+    $("cont-desc").replaceChildren(frag);
+    pulso(av ? "amarelo" : "neutro");
+  }
+
+  async function carregarRank() {
+    carregando("rank", "Carregando candidatos...");
+    const r = await buscar("rank", "/ranking");
+    if (!r) return;
+    if (r.erro) { falha("rank", r.erro); return; }
+    const j = r.j, itens = Array.isArray(j.ranking) ? j.ranking : [];
+    $("lim-rank").textContent = typeof j.limitacao === "string" ? j.limitacao : "";
+    status("rank", itens.length + (itens.length === 1 ? " candidato avaliado." : " candidatos avaliados."));
+    const frag = document.createDocumentFragment();
+    const av = blocoAvisos(j.avisos, "Avisos do ranking");
+    if (av) frag.append(av);
+    if (Array.isArray(j.erros) && j.erros.length) {
+      const ul = el("ul", { class: "avisos", "aria-label": "Candidatos com erro" });
+      for (const e of j.erros) ul.append(el("li", {}, el("strong", { text: "Erro" + (e.linha ? " (linha " + e.linha + ")" : "") + ": " }), (e.nome ? e.nome + ": " : "") + (e.erro || "")));
+      frag.append(ul);
+    }
+    if (!itens.length) {
+      frag.append(el("p", { class: "estado", text: "Nenhum candidato válido em candidatos.csv. Corrija os erros acima, se houver, e atualize." }));
+    } else {
+      const linhas = itens.map((it) => {
+        const c = it.componentes || {}, calc = it.calculadora || {};
+        const nome = el("td", { class: "desc" }, el("strong", { text: String(it.nome) }));
+        if (it.eliminado) nome.append(el("span", { class: "est alerta", text: "Eliminado: " + (it.risco_regulatorio || "risco regulatório") }));
+        return el("tr", it.eliminado ? { class: "eliminado" } : {},
+          el("td", { class: "n", text: String(it.posicao) }), nome, el("td", { text: String(it.ncm || "") }),
+          el("td", { text: String(calc.nome_canal || it.canal || "") }),
+          el("td", { class: "n", text: brl(it.custo) }), el("td", { class: "n", text: brl(it.preco_referencia) }),
+          el("td", { class: "n", text: typeof calc.resultado_r === "number" ? brl(calc.resultado_r) : "" }),
+          el("td", {}, Object.prototype.hasOwnProperty.call(ROT, it.semaforo) ? selo(it.semaforo) : el("span", { class: "est alerta", text: "sem semáforo" })),
+          celulaScore(it.score), el("td", { class: "n", text: dadosTxt(it) }),
+          celulaInd(c.margem), celulaInd(c.mercado), celulaInd(c.tendencia), celulaInd(c.cambio), celulaInd(c.risco),
+          celulaExpl(it.explicacao));
+      });
+      frag.append(tabela("Candidatos por score (notas de 0 a 100)",
+        [["#", 1], ["Produto"], ["NCM"], ["Canal"], ["Custo", 1], ["Preço", 1], ["Resultado", 1], ["Situação"], ["Score", 1], ["Dados", 1],
+         ["Margem", 1], ["Mercado", 1], ["Tendência", 1], ["Câmbio", 1], ["Risco", 1], ["Explicação"]], linhas));
+    }
+    $("cont-rank").replaceChildren(frag);
+    pulso(av ? "amarelo" : "neutro");
+  }
+
+  // href só com http ou https: javascript:, data: e afins viram texto sem link
+  function linkSeguro(u) {
+    try { const x = new URL(String(u)); return x.protocol === "http:" || x.protocol === "https:" ? x.href : null; } catch { return null; }
+  }
+  // Link externo abre em nova aba; endereço recusado vira só texto
+  function linkExterno(url, texto) {
+    const href = linkSeguro(url);
+    return href ? el("a", { href, target: "_blank", rel: "noopener noreferrer", text: texto }) : el("span", { text: texto });
+  }
+  function dataBr(d) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d)); return m ? m[3] + "/" + m[2] + "/" + m[1] : String(d || "sem data"); }
+  function idadeDias(d) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d)); if (!m) return null;
+    const n = Math.floor((Date.now() - new Date(+m[1], +m[2] - 1, +m[3]).getTime()) / 864e5);
+    return n < 0 ? null : n;
+  }
+  // Chave do filtro = fonte + série. No Google a série é o termo (produto/família), então cada termo
+  // vira uma opção própria; o prefixo da fonte evita colisão entre um feed RSS e um termo de mesmo nome.
+  const chaveFonte = (n) => String(n.fonte) + ":" + String(n.serie);
+  const rotuloFonte = (n) => (n.fonte === "rss" ? "RSS: " + n.serie : n.fonte === "google_noticias" ? "Google Notícias" : String(n.fonte));
+  // Rótulo da opção: no Google mostra só o termo, porque o grupo (optgroup) já diz a fonte
+  const rotuloOpcao = (n) => (n.fonte === "google_noticias" ? String(n.termo || n.serie) : rotuloFonte(n));
+  const grupoFonte = (n) => (n.fonte === "google_noticias" ? "Google Notícias, por termo" : n.fonte === "rss" ? "Feeds RSS" : "Outras fontes");
+  const fontesVistas = new Map(); // chave -> { grupo, rotulo }; acumula entre consultas: a busca não esvazia a lista
+  let ultimasNoticias = null;
+
+  function desenharNoticias() {
+    if (!ultimasNoticias) return;
+    const { j, q } = ultimasNoticias, todas = Array.isArray(j.itens) ? j.itens : [];
+    const sel = $("n-fonte"), escolhida = sel.value;
+    for (const n of todas) fontesVistas.set(chaveFonte(n), { grupo: grupoFonte(n), rotulo: rotuloOpcao(n) });
+    // Só reconstrói quando surge fonte nova: refazer a lista a cada escolha tiraria o foco do seletor
+    // (sel.options conta também as opções dentro de optgroup)
+    if (sel.options.length !== fontesVistas.size + 1) {
+      const grupos = new Map();
+      for (const [v, o] of fontesVistas) {
+        if (!grupos.has(o.grupo)) grupos.set(o.grupo, []);
+        grupos.get(o.grupo).push(el("option", { value: v, text: o.rotulo }));
+      }
+      for (const ops of grupos.values()) ops.sort((a, b) => a.textContent.localeCompare(b.textContent, "pt-BR"));
+      sel.replaceChildren(el("option", { value: "", text: "Todas as fontes" }),
+        ...[...grupos].map(([g, ops]) => el("optgroup", { label: g }, ...ops)));
+    }
+    sel.value = fontesVistas.has(escolhida) ? escolhida : "";
+    const itens = sel.value ? todas.filter((n) => chaveFonte(n) === sel.value) : todas;
+    const recente = todas.reduce((a, n) => (n.data && n.data > a ? n.data : a), "");
+    const dias = recente ? idadeDias(recente) : null;
+    let txt = sel.value
+      ? itens.length + " de " + todas.length + " notícias carregadas são desta fonte; " + conforme("total no banco para esta busca: ", "total nesta busca: ") + j.total + "."
+      : "Mostrando " + todas.length + " de " + j.total + " notícias" + (q ? " com “" + q + "”" : "") + ".";
+    txt += " Notícia mais recente" + (q ? " desta busca" : "") + ": " + (recente ? dataBr(recente) + (dias !== null ? " (há " + dias + (dias === 1 ? " dia)" : " dias)") : "") : "nenhuma") + ".";
+    status("not", txt);
+    const frag = document.createDocumentFragment();
+    const av = blocoAvisos(j.avisos, "Avisos da coleta");
+    if (av) frag.append(av);
+    if (!itens.length) {
+      frag.append(el("p", { class: "estado", text: q || sel.value ? "Nenhuma notícia com esse filtro. Limpe a busca ou escolha outra fonte."
+        : conforme("Nenhuma notícia coletada ainda. Rode a coleta (python -m radar.coleta --fonte rss) e atualize.", "Nenhuma notícia publicada por enquanto. Volte mais tarde.") }));
+    } else {
+      const ul = el("ul", { class: "noticias", "aria-label": "Notícias por data, da mais recente para a mais antiga" });
+      for (const n of itens) {
+        const t = linkExterno(n.url, String(n.titulo || "(sem título)"));
+        const meta = rotuloFonte(n) + " · " + dataBr(n.data) + (n.termo ? " · Termo: " + n.termo : "");
+        ul.append(el("li", {}, t, el("span", { class: "meta", text: meta })));
+      }
+      frag.append(ul);
+    }
+    $("cont-not").replaceChildren(frag);
+  }
+  async function carregarNot() {
+    const q = $("n-q").value.trim();
+    carregando("not", "Carregando notícias...");
+    // limite 200 (máximo da API) para o filtro de fonte ter o que filtrar; o total vem do banco
+    const r = await buscar("not", "/noticias?limite=200" + (q ? "&q=" + encodeURIComponent(q) : ""));
+    if (!r) return;
+    if (r.erro) { ultimasNoticias = null; falha("not", r.erro); return; }
+    mostrarMeta();
+    ultimasNoticias = { j: r.j, q };
+    desenharNoticias();
+    pulso(Array.isArray(r.j.avisos) && r.j.avisos.length ? "amarelo" : "neutro");
+  }
+  const CARREGAR = { desc: carregarDesc, rank: carregarRank, not: carregarNot };
+
+  // Abas: calc/comp mostram a calculadora; as demais trocam o painel e recarregam os dados
+  function selecionar(v) {
+    if (v === vista) return;
+    vista = v;
+    for (const k of VISTAS) { const a = $("tab-" + k); a.setAttribute("aria-selected", String(k === v)); a.tabIndex = k === v ? 0 : -1; }
+    const calc = v === "calc" || v === "comp";
+    $("vista-calc").hidden = !calc;
+    for (const k of Object.keys(CARREGAR)) $("painel-" + k).hidden = k !== v;
+    if (calc) trocarModo(v); else CARREGAR[v]();
+  }
+
+  // ---- App: data da coleta, créditos e taxas da pessoa (guardadas só neste aparelho)
+  function mostrarMeta() {
+    if (!local) return;
+    const { coletado_em, creditos } = local.meta;
+    const quando = coletado_em ? new Date(coletado_em) : null;
+    $("data-coleta").textContent = quando && !isNaN(quando) ? "Dados coletados em " + quando.toLocaleDateString("pt-BR") + "."
+      : "Data da coleta indisponível.";
+    $("creditos").replaceChildren(...(creditos.length
+      ? creditos.map((c) => el("li", {}, linkExterno(c.url, String(c.nome)), " — licença ", linkExterno(c.licenca_url, String(c.licenca))))
+      : [el("li", { text: "Créditos indisponíveis no momento." })]));
+  }
+
+  const CHAVE_TAXAS = "radarapp-taxas";
+  const TAXAS = ["custo_fixo_pct", "simples_pct", "comissao_pct", "encargos_comissao_pct", "margem_referencia", "margem_alvo_padrao"];
+  let naMemoria = null; // usado só se o navegador recusar o armazenamento
+
+  // Mesmas condições do cálculo: custo fixo, Simples e margem somados precisam ficar abaixo de 100%.
+  // As duas contas existem porque o arredondamento pode aprovar numa e recusar na outra.
+  function margemEstoura(f, margem) {
+    return f.custo_fixo_pct + f.simples_pct + margem >= 1 || !(margem < 1 - f.custo_fixo_pct - f.simples_pct);
+  }
+
+  // Recebe os textos digitados em %. Devolve { fracoes } pronto para guardar ou { erros } por campo.
+  function validarTaxas(textos) {
+    const erros = {}, f = {};
+    for (const [nome, bruto] of Object.entries(textos)) {
+      const v = num(bruto);
+      if (String(bruto).trim() === "") erros[nome] = "Informe o percentual (0 se não houver).";
+      else if (!(v >= 0 && v < 100)) erros[nome] = "Use um número de 0 até menos de 100.";
+      else f[nome] = Number((v / 100).toFixed(8));
+    }
+    if (!Object.keys(erros).length) {
+      // Melhor apontar o campo aqui que falhar em toda consulta depois
+      for (const nome of ["margem_referencia", "margem_alvo_padrao"]) {
+        if (margemEstoura(f, f[nome])) {
+          erros[nome] = "Somada ao custo fixo e ao Simples, precisa ficar abaixo de 100%.";
+        }
+      }
+      if (f.margem_alvo_padrao > 0.9) erros.margem_alvo_padrao = "Use no máximo 90.";
+    }
+    return Object.keys(erros).length ? { erros } : { fracoes: f };
+  }
+
+  // Conteúdo alterado ou incompleto vale como "sem taxas": nunca se calcula com valor presumido
+  function interpretarTaxas(bruto, nomes) {
+    try {
+      const d = JSON.parse(bruto);
+      const completo = nomes.every((n) => typeof d.taxas[n] === "number" && d.taxas[n] >= 0 && d.taxas[n] < 1);
+      const cabe = !margemEstoura(d.taxas, d.taxas.margem_referencia) && !margemEstoura(d.taxas, d.taxas.margem_alvo_padrao)
+        && d.taxas.margem_alvo_padrao <= 0.9;
+      // Data impossível lança erro ou volta diferente do texto; nos dois casos o registro não vale.
+      const dataOk = new Date(d.salvo_em + "T00:00:00Z").toISOString().slice(0, 10) === d.salvo_em;
+      return completo && cabe && dataOk ? d : null;
+    } catch { return null; }
+  }
+
+  // Parte "empresa" dos parâmetros, no formato que o cálculo espera
+  function montarEmpresa(fracoes, data) {
+    const item = (nome) => ({ valor: fracoes[nome], vigencia: "informada neste aparelho em " + data, fonte: "suas taxas" });
+    const gerais = {};
+    for (const nome of Object.keys(fracoes)) if (nome !== "margem_alvo_padrao") gerais[nome] = item(nome);
+    return { gerais, semaforo: { margem_alvo_padrao: item("margem_alvo_padrao") } };
+  }
+
+  function taxasGuardadas() {
+    if (naMemoria) return naMemoria;
+    let bruto = null;
+    try { bruto = localStorage.getItem(CHAVE_TAXAS); } catch { return null; }
+    return bruto === null ? null : interpretarTaxas(bruto, TAXAS);
+  }
+  const empresaGuardada = () => { const d = taxasGuardadas(); return d && montarEmpresa(d.taxas, dataBr(d.salvo_em)); };
+  function semTaxas() { return !!local && !taxasGuardadas(); }
+
+  function abrirTaxas(campo) {
+    $("taxas").open = true;
+    $("tx-" + campo).focus();
+  }
+  // Sem taxas não há cálculo: o resultado vira o pedido para preenchê-las
+  function pedirTaxas(manual) {
+    seq++; if (ctrl) ctrl.abort();
+    pararOcupado(); rede.cor = "neutro";
+    if (!$("res").querySelector(".pede")) { // não refazer a cada tecla: a região viva anunciaria de novo
+      const b = el("button", { type: "button", class: "sec", text: "Preencher minhas taxas" });
+      b.addEventListener("click", () => abrirTaxas(TAXAS[0]));
+      mostrar(el("div", { class: "pede" }, el("p", { class: "estado", text: "Para calcular, informe antes as suas taxas em “Minhas taxas”. Elas ficam só neste aparelho." }), b), false);
+    }
+    if (manual) abrirTaxas(TAXAS[0]);
+  }
+
+  function progressoTaxas() {
+    const nos = $("trilha").children;
+    let n = 0;
+    TAXAS.forEach((nome, i) => {
+      const v = num($("tx-" + nome).value), ok = v >= 0 && v < 100;
+      nos[i].classList.toggle("on", ok);
+      n += ok ? 1 : 0;
+    });
+    $("taxas-progresso").textContent = n + " de " + TAXAS.length + " preenchidas.";
+  }
+  function preencherTaxas() {
+    const d = taxasGuardadas();
+    for (const nome of TAXAS) $("tx-" + nome).value = d ? fracaoParaCampo(d.taxas[nome]) : "";
+    $("taxas-estado").textContent = d ? "salvas neste aparelho em " + dataBr(d.salvo_em) : "preencha para calcular";
+    progressoTaxas();
+  }
+  function errosTaxas(erros) {
+    for (const nome of TAXAS) {
+      $("e-tx-" + nome).textContent = erros[nome] || "";
+      if (erros[nome]) $("tx-" + nome).setAttribute("aria-invalid", "true");
+      else $("tx-" + nome).removeAttribute("aria-invalid");
+    }
+  }
+  // Depois de salvar ou apagar: os padrões mudam e o resultado na tela precisa acompanhar
+  async function aplicarTaxas() {
+    preencherTaxas();
+    await carregarPadroes();
+    mostrar(el("p", { class: "estado", text: "Preencha custo e preço para ver o resultado." }), false);
+    chamar(false);
+  }
+  async function salvarTaxas(ev) {
+    ev.preventDefault();
+    $("taxas-msg").textContent = "";
+    const { erros, fracoes } = validarTaxas(Object.fromEntries(TAXAS.map((n) => [n, $("tx-" + n).value])));
+    errosTaxas(erros || {});
+    if (erros) { abrirTaxas(TAXAS.find((n) => erros[n])); return; }
+    const hoje = new Date();
+    const dados = { salvo_em: [hoje.getFullYear(), hoje.getMonth() + 1, hoje.getDate()].map((n) => String(n).padStart(2, "0")).join("-"), taxas: fracoes };
+    let guardou = true;
+    try { localStorage.setItem(CHAVE_TAXAS, JSON.stringify(dados)); naMemoria = null; }
+    catch { guardou = false; naMemoria = dados; }
+    await aplicarTaxas();
+    $("taxas-msg").textContent = guardou ? "Taxas salvas neste aparelho."
+      : "O navegador não deixou salvar: as taxas valem só enquanto o app estiver aberto.";
+    pulso("neutro");
+  }
+  async function apagarTaxas() {
+    if (!taxasGuardadas()) { errosTaxas({}); preencherTaxas(); return; }
+    if (!confirm("Apagar as taxas salvas neste aparelho?")) return;
+    try { localStorage.removeItem(CHAVE_TAXAS); } catch { /* sem armazenamento só há a cópia em memória */ }
+    naMemoria = null;
+    errosTaxas({});
+    await aplicarTaxas();
+    $("taxas-msg").textContent = "Taxas apagadas deste aparelho.";
+  }
+
+  function prepararApp() {
+    $("tab-rank").hidden = true;
+    for (const id of ["aviso-app", "info-app", "taxas"]) $(id).hidden = false;
+    $("a-devolucao_pct").textContent = "Vazio: usa o padrão.";
+    $("nota-fontes").textContent = "Fontes: notícias do MDIC e da Receita Federal. Redes sociais e outras fontes não entram nesta versão.";
+    local.configurar({ empresa: empresaGuardada });
+    local.pronto.then(mostrarMeta);
+    $("f-taxas").addEventListener("submit", salvarTaxas);
+    $("f-taxas").addEventListener("input", progressoTaxas);
+    $("b-apagar").addEventListener("click", apagarTaxas);
+    preencherTaxas();
+    if (semTaxas()) { $("taxas").open = true; pedirTaxas(false); }
+  }
+
+  // Padrões vêm de quem calcula: nenhum percentual fica fixo na tela. Se falhar, os campos ficam
+  // vazios e o cálculo aplica o próprio padrão.
+  let margemPreenchida = ""; // o que a tela escreveu; o que a pessoa digitou nunca é sobrescrito
+  function carregarPadroes() {
+    return pedir("/parametros").then((r) => (r.ok ? r.json() : null)).then((p) => {
+      const margem = $("margem_alvo"), livre = margem.value === "" || margem.value === margemPreenchida;
+      if (!p || !p.padroes) {
+        if (livre) margem.value = "";
+        margemPreenchida = "";
+        if (local) $("a-custo_fixo_r").textContent = "Vazio: calculado na margem de referência.";
+        return;
+      }
+      padroes = p.padroes;
+      margemPreenchida = fracaoParaCampo(padroes.margem_alvo);
+      if (livre) margem.value = margemPreenchida;
+      $("devolucao_pct").placeholder = fracaoParaCampo(padroes.devolucao_pct);
+      $("a-devolucao_pct").textContent = "Vazio: usa " + fracaoParaCampo(padroes.devolucao_pct) + "%"
+        + (padroes.devolucao_pct === 0 ? " (devolução não considerada)." : ".");
+      $("a-custo_fixo_r").textContent = "Vazio: calculado na margem de referência de "
+        + fracaoParaCampo(padroes.margem_referencia) + "%.";
+    }).catch(() => {});
+  }
+
+  // ---- Início
+  async function iniciar() {
+    $("form").addEventListener("submit", (ev) => { ev.preventDefault(); clearTimeout(timer); chamar(true); });
+    for (const id of ["custo", "preco_venda", "frete", "margem_alvo", "custo_fixo_r", "devolucao_pct", "parcelas", "comissao"]) $(id).addEventListener("input", agendar);
+    $("canal").addEventListener("change", () => { atualizarParcelas(); agendar(); });
+    const abas = VISTAS.map((k) => $("tab-" + k));
+    abas.forEach((a, i) => {
+      a.addEventListener("click", () => selecionar(VISTAS[i]));
+      a.addEventListener("keydown", (ev) => { // setas, Home e End percorrem as abas, como no padrão ARIA
+        const n = abas.length;
+        const alvo = ev.key === "ArrowRight" ? (i + 1) % n : ev.key === "ArrowLeft" ? (i - 1 + n) % n
+          : ev.key === "Home" ? 0 : ev.key === "End" ? n - 1 : -1;
+        if (alvo < 0) return;
+        ev.preventDefault(); abas[alvo].focus(); abas[alvo].click();
+      });
+    });
+    $("f-desc").addEventListener("submit", (ev) => { ev.preventDefault(); carregarDesc(); });
+    $("b-rank").addEventListener("click", carregarRank);
+    $("f-not").addEventListener("submit", (ev) => { ev.preventDefault(); clearTimeout(tNot); carregarNot(); });
+    // Busca por texto: espera a pessoa parar de digitar antes de consultar
+    let tNot = null;
+    $("n-q").addEventListener("input", () => { clearTimeout(tNot); tNot = setTimeout(carregarNot, 350); });
+    // Fonte é filtro local sobre o que já foi carregado: não precisa de nova consulta
+    $("n-fonte").addEventListener("change", desenharNoticias);
+    if (local) prepararApp();
+    carregarPadroes();
+    try {
+      const r = await pedir("/canais");
+      if (!r.ok) throw new Error();
+      canais = await r.json();
+      const sel = $("canal"); sel.replaceChildren();
+      for (const c of canais) sel.append(el("option", { value: c.canal, text: c.nome }));
+      atualizarParcelas();
+    } catch {
+      $("canal").replaceChildren(el("option", { value: "", text: "Canais indisponíveis" }));
+      $("res").replaceChildren(el("p", { class: "erro", text: conforme("Não foi possível carregar os canais. Verifique se o servidor está no ar e recarregue a página.",
+        "Não foi possível carregar os canais. Conecte-se à internet e recarregue o app.") }));
+    }
+  }
+  iniciar();
+})();
+</script>
+</body>
+</html>
