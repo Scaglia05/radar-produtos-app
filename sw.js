@@ -4,7 +4,7 @@
 // Todos os sites da conta dividem a mesma origem: o prefixo impede mexer no cache dos outros.
 const PREFIXO = "radarapp-";
 // A versão é o resumo do build: publicação nova, cache novo.
-const CACHE = PREFIXO + "843ac049e5093d76";
+const CACHE = PREFIXO + "4fce698360c67519";
 
 const CASCA = ["./", "motor.js", "adaptador.js", "pwa.js", "manifest.webmanifest", "icone-192.png", "icone-512.png"];
 // Só muda com um build novo e a calculadora depende dele para abrir: não espera a rede.
